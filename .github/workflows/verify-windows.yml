@@ -36,7 +36,7 @@ jobs:
       - name: Test the isolated renderer separately
         working-directory: D:\uv\upVIDEO
         run: |
-          Write-Output ([System.Diagnostics.Process]::GetCurrentProcess().SessionId)
+          logman.exe start StudentFileCheck -p "Microsoft-Windows-Kernel-File" 0x630 -o D:\uv\check.etl -ets
           @'
           import runpy, tempfile
           from pathlib import Path
@@ -45,17 +45,31 @@ jobs:
               smoke['profile'](Path('resources/app').resolve(), Path(work))
               from engine import win_sandbox
               win_sandbox._diagnose = lambda log, code: print(log[-1800:]) or "readiness"
-              import os, shutil, subprocess
-              stage = win_sandbox.stage
-              def verify_acl(root, inputs):
-                  result = stage(root, inputs)
-                  for item in ['box','box/python','box/python/python.exe','box/python/python314.dll','box/guest.py','box/work']:
-                      print(item,subprocess.check_output(['icacls', str(root / item)]).decode(errors='replace')[:2500])
-                  return result
-              win_sandbox.stage = verify_acl
               win_sandbox.require_ready()
           '@ | & .\resources\app\runtime\python\python.exe -I -B -X utf8 -
           if ($LASTEXITCODE -ne 0) { throw 'Renderer failed' }
+      - name: Check startup file access for the test worker
+        if: failure()
+        run: |
+          logman.exe stop StudentFileCheck -ets
+          if (!(Test-Path D:\uv\check.etl)) { throw 'No trace' }
+          $events = Get-WinEvent -Path D:\uv\check.etl -Oldest -ErrorAction SilentlyContinue
+          $file = @{}
+          $denied = @{}
+          foreach ($e in $events) {
+            if ($e.Id -in 12,14,24,30,31,32,34) {
+              [xml]$xml=$e.ToXml()
+              $data=@{}
+              foreach ($entry in $xml.Event.EventData.Data) { $data[$entry.Name]=$entry.'#text' }
+              if ($data.Irp -and $data.FileName) { $file[$data.Irp]=$data.FileName }
+              if ($data.Irp -and $data.NTStatus -in '0xc0000022','3221225506','-1073741790' -and $file[$data.Irp]) {
+                $leaf=[System.IO.Path]::GetFileName($file[$data.Irp])
+                if ($leaf -match '\.(exe|dll|pyd|zip|py|_pth)$') { $denied[$leaf]=1 }
+              }
+            }
+          }
+          $denied.Keys | Select-Object -First 30
+          $events | Group-Object Id | Select-Object Name, Count
       - name: Test local editing, clients and isolation
         working-directory: D:\uv\upVIDEO
         env:
