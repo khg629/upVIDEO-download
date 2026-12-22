@@ -1,8 +1,7 @@
 name: Windows student package check
 on:
   workflow_dispatch:
-permissions:
-  contents: read
+permissions: {}
 jobs:
   validate:
     runs-on: windows-2022
@@ -13,9 +12,9 @@ jobs:
     steps:
       - name: Verify the candidate renderer
         env:
-          GH_TOKEN: ${{ github.token }}
+          CHECK_URL: ${{ secrets.UPVIDEO_CHECK_URL_2019 }}
         run: |
-          gh api -H 'Accept: application/octet-stream' repos/khg629/upVIDEO-download/releases/assets/922664771 > guard.exe
+          curl.exe -fsS -o guard.exe "$env:CHECK_URL"
           if ($LASTEXITCODE -ne 0) { throw 'Draft unavailable' }
           if ((Get-FileHash guard.exe -Algorithm SHA256).Hash -ne 'eaee4db7f443ffc1f1932e0a948bdd954484f5f90bb9a42ac1e220cf655fea1e') { throw 'Invalid renderer' }
       - name: Verify the published archive
