@@ -16,7 +16,7 @@ jobs:
         run: |
           curl.exe -fsS -o guard.exe "$env:CHECK_URL"
           if ($LASTEXITCODE -ne 0) { throw 'Draft unavailable' }
-          if ((Get-FileHash guard.exe -Algorithm SHA256).Hash -ne 'eaee4db7f443ffc1f1932e0a948bdd954484f5f90bb9a42ac1e220cf655fea1e') { throw 'Invalid renderer' }
+          if ((Get-FileHash guard.exe -Algorithm SHA256).Hash -ne 'fff263628c60d1ce4d3545574e8593b50cb058b9b6d3701864f9ea7beb4f51c0') { throw 'Invalid renderer' }
       - name: Verify the published archive
         run: |
           curl.exe -fsSL --retry 2 -o package.zip https://github.com/khg629/upVIDEO-download/releases/download/v2.0.18-test/upVIDEO-2.0.18-windows-x64-student-test.zip
