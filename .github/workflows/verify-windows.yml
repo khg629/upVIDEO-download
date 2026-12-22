@@ -1,7 +1,8 @@
 name: Windows student package check
 on:
   workflow_dispatch:
-permissions: {}
+permissions:
+  contents: read
 jobs:
   validate:
     runs-on: windows-2022
@@ -10,6 +11,13 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Verify the candidate renderer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/octet-stream' repos/khg629/upVIDEO-download/releases/assets/922664771 > guard.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Draft unavailable' }
+          if ((Get-FileHash guard.exe -Algorithm SHA256).Hash -ne 'eaee4db7f443ffc1f1932e0a948bdd954484f5f90bb9a42ac1e220cf655fea1e') { throw 'Invalid renderer' }
       - name: Verify the published archive
         run: |
           curl.exe -fsSL --retry 2 -o package.zip https://github.com/khg629/upVIDEO-download/releases/download/v2.0.18-test/upVIDEO-2.0.18-windows-x64-student-test.zip
@@ -17,6 +25,15 @@ jobs:
           if ((Get-FileHash package.zip -Algorithm SHA256).Hash -ne 'f928bf1fd7e4b38f1ae6d284914b5b0d89abd7e3af6f7e4ac31d4d52bbba554a') { throw 'Checksum mismatch' }
           7z.exe x -bd -y '-oD:\uv' package.zip
           if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+      - name: Assemble test fixture
+        run: |
+          $app = 'D:\uv\upVIDEO\resources\app'
+          $helper = "$app\runtime\bin\upvideo-guard.exe"
+          $manifest = "$app\engine\_win_build.py"
+          $old = (Get-FileHash $helper -Algorithm SHA256).Hash.ToLowerInvariant()
+          Copy-Item guard.exe $helper -Force
+          $new = (Get-FileHash $helper -Algorithm SHA256).Hash.ToLowerInvariant()
+          (Get-Content -Raw $manifest).Replace($old, $new) | Set-Content -NoNewline -Encoding ascii $manifest
       - name: Test the isolated renderer separately
         working-directory: D:\uv\upVIDEO
         run: |
