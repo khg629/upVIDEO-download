@@ -56,20 +56,27 @@ jobs:
           $events = Get-WinEvent -Path D:\uv\check.etl -Oldest -ErrorAction SilentlyContinue
           $file = @{}
           $denied = @{}
+          $seen=@{}
+          $outcomes=@{}
           foreach ($e in $events) {
-            if ($e.Id -in 12,14,24,30,31,32,34) {
+            if ($e.Id -in 12,24,30,31,32,34) {
               [xml]$xml=$e.ToXml()
               $data=@{}
               foreach ($entry in $xml.Event.EventData.Data) { $data[$entry.Name]=$entry.'#text' }
-              if ($data.Irp -and $data.FileName) { $file[$data.Irp]=$data.FileName }
-              if ($data.Irp -and $data.NTStatus -in '0xc0000022','3221225506','-1073741790' -and $file[$data.Irp]) {
-                $leaf=[System.IO.Path]::GetFileName($file[$data.Irp])
-                if ($leaf -match '\.(exe|dll|pyd|zip|py|_pth)$') { $denied[$leaf]=1 }
+              if (!$seen[$e.Id]) {Write-Output "$($e.Id): $($data.Keys)";$seen[$e.Id]=1}
+              $key=($data.Irp ?? $data.IrpPtr)
+              $name=($data.FileName ?? $data.FilePath ?? $data.OpenPath)
+              if ($key -and $name) { $file[$key]=$name }
+              $status=($data.NTStatus ?? $data.Status)
+              if ($status) { $outcomes[$status]++ }
+              if ($key -and $status -match 'C0000022|3221225506|-1073741790' -and $file[$key]) {
+                $leaf=[System.IO.Path]::GetFileName($file[$key])
+                if ($leaf -match '^[a-zA-Z0-9_.-]{1,64}$') { $denied[$leaf]=1 }
               }
             }
           }
+          $outcomes | Select-Object -First 20
           $denied.Keys | Select-Object -First 30
-          $events | Group-Object Id | Select-Object Name, Count
       - name: Test local editing, clients and isolation
         working-directory: D:\uv\upVIDEO
         env:
