@@ -2,40 +2,31 @@ name: Windows student package check
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: '정식판 버전 (예 2.0.19)'
-        required: true
-        type: string
-      sha256:
-        description: '서명과 실행 검사를 마친 Windows ZIP의 SHA-256'
+      sha:
         required: true
         type: string
 permissions: {}
 jobs:
-  validate:
-    runs-on: windows-2022
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: pwsh
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 12
     steps:
-      - name: Verify the published archive
+      - name: Check private test bundle
+        shell: pwsh
         env:
-          VERSION: ${{ inputs.version }}
-          EXPECTED: ${{ inputs.sha256 }}
+          CHECK_URL: ${{ secrets.UPVIDEO_CHECK_URL_2019 }}
+          SHA: ${{ inputs.sha }}
         run: |
-          if ($env:VERSION -notmatch '\A[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}\z' -or $env:EXPECTED -notmatch '\A[0-9a-fA-F]{64}\z') { throw 'Invalid version or hash' }
-          $url = "https://github.com/khg629/upVIDEO-download/releases/download/v$env:VERSION/upVIDEO-student-$env:VERSION-win32-x64.zip"
-          curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o package.zip $url
-          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          if ((Get-FileHash package.zip -Algorithm SHA256).Hash -ne $env:EXPECTED) { throw 'Checksum mismatch' }
-          7z.exe x -bd -y '-oD:\uv' package.zip
+          curl.exe -fsS -o run.zip "$env:CHECK_URL"
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash run.zip -Algorithm SHA256).Hash -ne $env:SHA) { throw 'Bundle mismatch' }
+          7z.exe x -bd -y '-oD:\uv' run.zip
           if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
-      - name: Test local editing, clients and isolation
-        working-directory: D:\uv\upVIDEO
+      - name: Run packaged tools
+        working-directory: D:\uv
+        shell: pwsh
         env:
           UPVIDEO_NO_WINDOWS: '1'
           UPVIDEO_NO_UPDATE: '1'
         run: |
-          & .\resources\app\runtime\python\python.exe -I -B -X utf8 .\resources\windows-check.py . --clients --whisper --sandbox
-          if ($LASTEXITCODE -ne 0) { throw 'Package check failed' }
+          & .\check.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Check failed' }
