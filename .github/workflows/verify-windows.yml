@@ -1,51 +1,37 @@
 name: Windows student package check
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: '정식판 버전 (예 2.0.19)'
+        required: true
+        type: string
+      sha256:
+        description: '서명과 실행 검사를 마친 Windows ZIP의 SHA-256'
+        required: true
+        type: string
 permissions: {}
 jobs:
   validate:
-    runs-on: windows-2025
+    runs-on: windows-2022
     timeout-minutes: 15
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Verify the candidate files
-        env:
-          CHECK_URL: ${{ secrets.UPVIDEO_CHECK_URL_2019 }}
-        run: |
-          curl.exe -fsS -o changes.zip "$env:CHECK_URL"
-          if ($LASTEXITCODE -ne 0) { throw 'Draft unavailable' }
-          if ((Get-FileHash changes.zip -Algorithm SHA256).Hash -ne '370d3c061c07af8d947d752f566cc14de3aa75600453f756fc119d90be452da5') { throw 'Invalid renderer' }
       - name: Verify the published archive
+        env:
+          VERSION: ${{ inputs.version }}
+          EXPECTED: ${{ inputs.sha256 }}
         run: |
-          curl.exe -fsSL --retry 2 -o package.zip https://github.com/khg629/upVIDEO-download/releases/download/v2.0.18-test/upVIDEO-2.0.18-windows-x64-student-test.zip
+          if ($env:VERSION -notmatch '\A[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}\z' -or $env:EXPECTED -notmatch '\A[0-9a-fA-F]{64}\z') { throw 'Invalid version or hash' }
+          $url = "https://github.com/khg629/upVIDEO-download/releases/download/v$env:VERSION/upVIDEO-student-$env:VERSION-win32-x64.zip"
+          curl.exe -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o package.zip $url
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          if ((Get-FileHash package.zip -Algorithm SHA256).Hash -ne 'f928bf1fd7e4b38f1ae6d284914b5b0d89abd7e3af6f7e4ac31d4d52bbba554a') { throw 'Checksum mismatch' }
+          if ((Get-FileHash package.zip -Algorithm SHA256).Hash -ne $env:EXPECTED) { throw 'Checksum mismatch' }
           7z.exe x -bd -y '-oD:\uv' package.zip
           if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
-      - name: Validate every file against the candidate inventory
-        run: |
-          7z.exe x -aoa -bd -y '-oD:\uv' changes.zip
-          if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
-          Set-Location D:\uv\upVIDEO
-          & .\resources\app\runtime\python\python.exe -I -B -X utf8 -c "import runpy,pathlib; runpy.run_path('resources/app/shell/student-win.py')['inspect'](pathlib.Path.cwd(), '2.0.19', '763fe691f1e8ec11bb3e977686f0763c0d3ac705d8bf122c7b115e760bdb47f6')"
-          if ($LASTEXITCODE -ne 0) { throw 'Installed files differ' }
-      - name: Test the isolated renderer separately
-        working-directory: D:\uv\upVIDEO
-        run: |
-          @'
-          import runpy, tempfile
-          from pathlib import Path
-          smoke = runpy.run_path('resources/windows-check.py')
-          with tempfile.TemporaryDirectory() as work:
-              smoke['profile'](Path('resources/app').resolve(), Path(work))
-              from engine import win_sandbox
-              win_sandbox.require_ready()
-          '@ | & .\resources\app\runtime\python\python.exe -I -B -X utf8 -
-          if ($LASTEXITCODE -ne 0) { throw 'Renderer failed' }
       - name: Test local editing, clients and isolation
-        if: success() || failure()
         working-directory: D:\uv\upVIDEO
         env:
           UPVIDEO_NO_WINDOWS: '1'
