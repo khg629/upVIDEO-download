@@ -4,7 +4,7 @@ on:
 permissions: {}
 jobs:
   validate:
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 15
     defaults:
       run:
@@ -50,7 +50,7 @@ jobs:
               def verify_acl(root, inputs):
                   result = stage(root, inputs)
                   for item in ['box','box/python','box/python/python.exe','box/python/python314.dll','box/guest.py','box/work']:
-                      print(item,subprocess.check_output(['icacls', str(root / item)]).decode(errors='replace')[:470])
+                      print(item,subprocess.check_output(['icacls', str(root / item)]).decode(errors='replace')[:2500])
                   return result
               win_sandbox.stage = verify_acl
               win_sandbox.require_ready()
