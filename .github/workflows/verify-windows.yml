@@ -10,13 +10,13 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - name: Verify the candidate renderer
+      - name: Verify the candidate files
         env:
           CHECK_URL: ${{ secrets.UPVIDEO_CHECK_URL_2019 }}
         run: |
-          curl.exe -fsS -o guard.exe "$env:CHECK_URL"
+          curl.exe -fsS -o changes.zip "$env:CHECK_URL"
           if ($LASTEXITCODE -ne 0) { throw 'Draft unavailable' }
-          if ((Get-FileHash guard.exe -Algorithm SHA256).Hash -ne '8363102ffafc5a929e7fb144d10811d30001697ac12d3143cc478784a717e3bf') { throw 'Invalid renderer' }
+          if ((Get-FileHash changes.zip -Algorithm SHA256).Hash -ne '370d3c061c07af8d947d752f566cc14de3aa75600453f756fc119d90be452da5') { throw 'Invalid renderer' }
       - name: Verify the published archive
         run: |
           curl.exe -fsSL --retry 2 -o package.zip https://github.com/khg629/upVIDEO-download/releases/download/v2.0.18-test/upVIDEO-2.0.18-windows-x64-student-test.zip
@@ -24,15 +24,13 @@ jobs:
           if ((Get-FileHash package.zip -Algorithm SHA256).Hash -ne 'f928bf1fd7e4b38f1ae6d284914b5b0d89abd7e3af6f7e4ac31d4d52bbba554a') { throw 'Checksum mismatch' }
           7z.exe x -bd -y '-oD:\uv' package.zip
           if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
-      - name: Assemble test fixture
+      - name: Validate every file against the candidate inventory
         run: |
-          $app = 'D:\uv\upVIDEO\resources\app'
-          $helper = "$app\runtime\bin\upvideo-guard.exe"
-          $manifest = "$app\engine\_win_build.py"
-          $old = (Get-FileHash $helper -Algorithm SHA256).Hash.ToLowerInvariant()
-          Copy-Item guard.exe $helper -Force
-          $new = (Get-FileHash $helper -Algorithm SHA256).Hash.ToLowerInvariant()
-          (Get-Content -Raw $manifest).Replace($old, $new) | Set-Content -NoNewline -Encoding ascii $manifest
+          7z.exe x -aoa -bd -y '-oD:\uv' changes.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+          Set-Location D:\uv\upVIDEO
+          & .\resources\app\runtime\python\python.exe -I -B -X utf8 -c "import runpy,pathlib; runpy.run_path('resources/app/shell/student-win.py')['inspect'](pathlib.Path.cwd(), '2.0.19', '763fe691f1e8ec11bb3e977686f0763c0d3ac705d8bf122c7b115e760bdb47f6')"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed files differ' }
       - name: Test the isolated renderer separately
         working-directory: D:\uv\upVIDEO
         run: |
@@ -43,11 +41,11 @@ jobs:
           with tempfile.TemporaryDirectory() as work:
               smoke['profile'](Path('resources/app').resolve(), Path(work))
               from engine import win_sandbox
-              win_sandbox._diagnose = lambda log, code: print(log[-1800:]) or "readiness"
               win_sandbox.require_ready()
           '@ | & .\resources\app\runtime\python\python.exe -I -B -X utf8 -
           if ($LASTEXITCODE -ne 0) { throw 'Renderer failed' }
       - name: Test local editing, clients and isolation
+        if: success() || failure()
         working-directory: D:\uv\upVIDEO
         env:
           UPVIDEO_NO_WINDOWS: '1'
