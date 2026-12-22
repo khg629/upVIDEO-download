@@ -17,6 +17,19 @@ jobs:
           if ((Get-FileHash package.zip -Algorithm SHA256).Hash -ne 'f928bf1fd7e4b38f1ae6d284914b5b0d89abd7e3af6f7e4ac31d4d52bbba554a') { throw 'Checksum mismatch' }
           7z.exe x -bd -y '-oD:\uv' package.zip
           if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+      - name: Test the isolated renderer separately
+        working-directory: D:\uv\upVIDEO
+        run: |
+          @'
+          import runpy, tempfile
+          from pathlib import Path
+          smoke = runpy.run_path('resources/windows-check.py')
+          with tempfile.TemporaryDirectory() as work:
+              smoke['profile'](Path('resources/app').resolve(), Path(work))
+              from engine import win_sandbox
+              win_sandbox.require_ready()
+          '@ | & .\resources\app\runtime\python\python.exe -I -B -X utf8 -
+          if ($LASTEXITCODE -ne 0) { throw 'Renderer failed' }
       - name: Test local editing, clients and isolation
         working-directory: D:\uv\upVIDEO
         env:
