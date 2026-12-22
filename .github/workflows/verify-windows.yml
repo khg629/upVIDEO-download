@@ -1,0 +1,27 @@
+name: Windows student package check
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  validate:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Verify the published archive
+        run: |
+          curl.exe -fsSL --retry 2 -o package.zip https://github.com/khg629/upVIDEO-download/releases/download/v2.0.18-test/upVIDEO-2.0.18-windows-x64-student-test.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+          if ((Get-FileHash package.zip -Algorithm SHA256).Hash -ne 'f928bf1fd7e4b38f1ae6d284914b5b0d89abd7e3af6f7e4ac31d4d52bbba554a') { throw 'Checksum mismatch' }
+          7z.exe x -bd -y '-oD:\uv' package.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+      - name: Test local editing, clients and isolation
+        working-directory: D:\uv\upVIDEO
+        env:
+          UPVIDEO_NO_WINDOWS: '1'
+          UPVIDEO_NO_UPDATE: '1'
+        run: |
+          & .\resources\app\runtime\python\python.exe -I -B -X utf8 .\resources\windows-check.py . --clients --whisper --sandbox
+          if ($LASTEXITCODE -ne 0) { throw 'Package check failed' }
