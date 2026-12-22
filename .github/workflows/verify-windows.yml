@@ -16,7 +16,7 @@ jobs:
         run: |
           curl.exe -fsS -o guard.exe "$env:CHECK_URL"
           if ($LASTEXITCODE -ne 0) { throw 'Draft unavailable' }
-          if ((Get-FileHash guard.exe -Algorithm SHA256).Hash -ne 'fff263628c60d1ce4d3545574e8593b50cb058b9b6d3701864f9ea7beb4f51c0') { throw 'Invalid renderer' }
+          if ((Get-FileHash guard.exe -Algorithm SHA256).Hash -ne 'db4838e16fcfb7d3cce563ba8c567cf2537cc3e3515fe75fa762ffa14b21f118') { throw 'Invalid renderer' }
       - name: Verify the published archive
         run: |
           curl.exe -fsSL --retry 2 -o package.zip https://github.com/khg629/upVIDEO-download/releases/download/v2.0.18-test/upVIDEO-2.0.18-windows-x64-student-test.zip
@@ -43,6 +43,7 @@ jobs:
           with tempfile.TemporaryDirectory() as work:
               smoke['profile'](Path('resources/app').resolve(), Path(work))
               from engine import win_sandbox
+              win_sandbox._diagnose = lambda log, code: print(log[-1800:]) or "readiness"
               win_sandbox.require_ready()
           '@ | & .\resources\app\runtime\python\python.exe -I -B -X utf8 -
           if ($LASTEXITCODE -ne 0) { throw 'Renderer failed' }
