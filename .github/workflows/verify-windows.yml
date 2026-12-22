@@ -19,6 +19,7 @@ jobs:
         run: |
           curl.exe -fsS -o run.zip "$env:CHECK_URL"
           if ($LASTEXITCODE -ne 0 -or (Get-FileHash run.zip -Algorithm SHA256).Hash -ne $env:SHA) { throw 'Bundle mismatch' }
+          Write-Host (Get-FileHash run.zip -Algorithm SHA256).Hash
           7z.exe x -bd -y '-oD:\uv' run.zip
           if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
       - name: Test local editing, clients and isolation
@@ -43,3 +44,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Fixture failed' }
           node D:\fixture\check-ui.cjs D:\uv\upVIDEO
           if ($LASTEXITCODE -ne 0) { throw 'UI failed' }
+      - name: Check replacement on exit and account preservation
+        if: success() || failure()
+        working-directory: D:\uv
+        shell: pwsh
+        env:
+          SWAP_TEST: ${{ secrets.UPVIDEO_SWAP_URL_2019 }}
+        run: |
+          curl.exe -fsS -o swap.zip "$env:SWAP_TEST"
+          Remove-Item Env:SWAP_TEST
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash swap.zip -Algorithm SHA256).Hash -ne '00c2008c1620494e9fd02cad1970f28e516fcca8f0c39fa13dae8d75e2cc639f') { throw 'Update verification fixture mismatch' }
+          7z.exe x -bd -y '-oD:\swap' swap.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Update test extraction failed' }
+          Move-Item "$env:GITHUB_WORKSPACE\run.zip" D:\swap\upVIDEO-student-2.0.19-win32-x64.zip
+          & .\upVIDEO\resources\app\runtime\bin\node.exe D:\swap\check-student-update.cjs .\upVIDEO D:\swap
+          if ($LASTEXITCODE -ne 0) { throw 'Update test failed' }
