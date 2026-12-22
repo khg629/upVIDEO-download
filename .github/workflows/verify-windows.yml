@@ -16,7 +16,7 @@ jobs:
         run: |
           curl.exe -fsS -o guard.exe "$env:CHECK_URL"
           if ($LASTEXITCODE -ne 0) { throw 'Draft unavailable' }
-          if ((Get-FileHash guard.exe -Algorithm SHA256).Hash -ne '7ac1d40363f206687c3c22b80cbadb7060173e5df410fb11a8adfe56ddbb6b36') { throw 'Invalid renderer' }
+          if ((Get-FileHash guard.exe -Algorithm SHA256).Hash -ne '8363102ffafc5a929e7fb144d10811d30001697ac12d3143cc478784a717e3bf') { throw 'Invalid renderer' }
       - name: Verify the published archive
         run: |
           curl.exe -fsSL --retry 2 -o package.zip https://github.com/khg629/upVIDEO-download/releases/download/v2.0.18-test/upVIDEO-2.0.18-windows-x64-student-test.zip
@@ -36,7 +36,6 @@ jobs:
       - name: Test the isolated renderer separately
         working-directory: D:\uv\upVIDEO
         run: |
-          logman.exe start StudentFileCheck -p "Microsoft-Windows-Kernel-File" 0x630 -o D:\uv\check.etl -ets
           @'
           import runpy, tempfile
           from pathlib import Path
@@ -48,35 +47,6 @@ jobs:
               win_sandbox.require_ready()
           '@ | & .\resources\app\runtime\python\python.exe -I -B -X utf8 -
           if ($LASTEXITCODE -ne 0) { throw 'Renderer failed' }
-      - name: Check startup file access for the test worker
-        if: failure()
-        run: |
-          logman.exe stop StudentFileCheck -ets
-          if (!(Test-Path D:\uv\check.etl)) { throw 'No trace' }
-          $events = Get-WinEvent -Path D:\uv\check.etl -Oldest -ErrorAction SilentlyContinue
-          $file = @{}
-          $denied = @{}
-          $seen=@{}
-          $outcomes=@{}
-          foreach ($e in $events) {
-            if ($e.Id -in 12,24,30,31,32,34) {
-              [xml]$xml=$e.ToXml()
-              $data=@{}
-              foreach ($entry in $xml.Event.EventData.Data) { $data[$entry.Name]=$entry.'#text' }
-              if (!$seen[$e.Id]) {Write-Output "$($e.Id): $($data.Keys)";$seen[$e.Id]=1}
-              $key=($data.Irp ?? $data.IrpPtr)
-              $name=($data.FileName ?? $data.FilePath ?? $data.OpenPath)
-              if ($key -and $name) { $file[$key]=$name }
-              $status=($data.NTStatus ?? $data.Status)
-              if ($status) { $outcomes[$status]++ }
-              if ($key -and $status -match 'C0000022|3221225506|-1073741790' -and $file[$key]) {
-                $leaf=[System.IO.Path]::GetFileName($file[$key])
-                if ($leaf -match '^[a-zA-Z0-9_.-]{1,64}$') { $denied[$leaf]=1 }
-              }
-            }
-          }
-          $outcomes | Select-Object -First 20
-          $denied.Keys | Select-Object -First 30
       - name: Test local editing, clients and isolation
         working-directory: D:\uv\upVIDEO
         env:
