@@ -37,5 +37,5 @@ jobs:
           UPVIDEO_NO_WINDOWS: '1'
           UPVIDEO_NO_UPDATE: '1'
         run: |
-          & .\resources\app\runtime\python\python.exe -I -B -X utf8 .\resources\windows-check.py . --clients --whisper --sandbox
+          & .\resources\app\runtime\python\python.exe -I -B -X utf8 .\resources\windows-check.py . --clients --speech --sandbox
           if ($LASTEXITCODE -ne 0) { throw 'Package check failed' }
